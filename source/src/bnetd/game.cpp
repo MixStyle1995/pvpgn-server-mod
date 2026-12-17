@@ -2676,7 +2676,6 @@ namespace pvpgn
 				c = (t_connection*)elem_get_data(pos_conn);
 				if (c)
 				{
-					packet_add_ref(rpacket);
 					conn_push_outqueue(c, rpacket);
 				}
 			}
@@ -2749,7 +2748,6 @@ namespace pvpgn
 				c = (t_connection*)elem_get_data(pos_conn);
 				if (c)
 				{
-					packet_add_ref(rpacket);
 					conn_push_outqueue(c, rpacket);
 				}
 			}
