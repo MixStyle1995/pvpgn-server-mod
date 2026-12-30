@@ -296,6 +296,11 @@ namespace pvpgn
 			return filesize;
 		}
 
+		static bool dbs_name_is_safe(char const * name)
+		{
+			return name[0] != '\0' && name[0] != '.' && !std::strpbrk(name, "/\\:");
+		}
+
 		static int dbs_packet_savedata(t_d2dbs_connection * conn)
 		{
 			unsigned short      datatype;
@@ -339,6 +344,12 @@ namespace pvpgn
 
 			if (readpos + datalen != conn->ReadBuf + bn_short_get(savecom->h.size)) {
 				eventlog(eventlog_level_error, __FUNCTION__, "request packet size error");
+				return -1;
+			}
+
+			if (!dbs_name_is_safe(AccountName) || !dbs_name_is_safe(CharName))
+			{
+				eventlog(eventlog_level_error, __FUNCTION__, "bad account or char name in save data request");
 				return -1;
 			}
 
@@ -443,6 +454,13 @@ namespace pvpgn
 				xfree(databuf);
 				return -1;
 			}
+			if (!dbs_name_is_safe(AccountName) || !dbs_name_is_safe(CharName))
+			{
+				eventlog(eventlog_level_error, __FUNCTION__, "bad account or char name in get data request");
+				xfree(databuf);
+				return -1;
+			}
+
 			writepos = conn->WriteBuf + conn->nCharsInWriteBuffer;
 			getret = (t_d2dbs_d2gs_get_data_reply *)writepos;
 			datalen = 0;

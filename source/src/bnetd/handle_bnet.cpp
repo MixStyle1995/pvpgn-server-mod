@@ -6033,6 +6033,7 @@ namespace pvpgn
 													  5075235   // Lv100
 			};
 			static const int MAX_LEVEL = 100;
+			static const std::time_t RANK_CLOCK_SLACK = 60;
 
 			// Rank name = theo tier (mỗi 10 level = 1 tier)
 			static const char* RANK_TIER_NAMES[10] = {
@@ -6059,8 +6060,18 @@ namespace pvpgn
 				const char* namePtr = packet_get_str_const(packet, offset, 32);
 				if (!namePtr || namePtr[0] == '\0') break;
 
-				std::string username(namePtr);
-				offset += (uint32_t)username.size() + 1;
+				offset += (uint32_t)std::strlen(namePtr) + 1;
+
+				t_account* const account = account_check_name(namePtr) == 0 ? accountlist_find_account(namePtr) : NULL;
+				if (!account)
+				{
+					eventlog(eventlog_level_warn, __FUNCTION__,
+						"[{}] RANK_UPDATE: '{}' is not an account, skipping",
+						conn_get_socket(c), namePtr);
+					continue;
+				}
+
+				std::string const username = account_get_name(account);
 
 				// ============================================================
 				// ĐỌC RANK DATA TỪ FILE (thay vì account_get_numattr từ MySQL)
@@ -6071,6 +6082,15 @@ namespace pvpgn
 					eventlog(eventlog_level_error, __FUNCTION__,
 						"[{}] RANK_UPDATE: cannot read rank file for '{}', skipping",
 						conn_get_socket(c), username);
+					continue;
+				}
+
+				rd.username = username;
+				if (std::time(nullptr) - rd.last_update + RANK_CLOCK_SLACK < static_cast<std::time_t>(gameDurationSecs))
+				{
+					eventlog(eventlog_level_warn, __FUNCTION__,
+						"[{}] RANK_UPDATE: '{}' was rewarded less than {}s ago, skipping",
+						conn_get_socket(c), username, gameDurationSecs);
 					continue;
 				}
 

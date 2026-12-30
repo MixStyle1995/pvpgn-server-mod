@@ -1,138 +1,345 @@
-# PvPGN Server Mod — Những gì khác so với PvPGN gốc
+# PvPGN Server Mod
 
-Tài liệu này liệt kê toàn bộ phần tự thêm vào so với PvPGN (bnetd) gốc, dựa
-trên rà soát trực tiếp source code hiện tại. Mọi thứ dưới đây **không tồn
-tại** trong PvPGN upstream.
+![Base](https://img.shields.io/badge/PvPGN-1.99.7.2.1--PRO-blue)
+![Platform](https://img.shields.io/badge/Windows-Win32-lightgrey)
+![Games](https://img.shields.io/badge/Game-Warcraft%20III%20%2B%20Diablo%20II-orange)
 
-## 1. Packet BNCS tùy chỉnh (dải `0xF0FF` – `0xF6FF`)
+Bản PvPGN tùy biến để chạy **Warcraft III** và **Diablo II** trên cùng một máy
+chủ. Tài liệu này liệt kê những gì khác so với PvPGN gốc
+([pvpgn/pvpgn-server](https://github.com/pvpgn/pvpgn-server)), đối chiếu trực
+tiếp với mã nguồn. Mốc gốc khớp nhất là commit `eb32a73` (05/2020).
 
-PvPGN gốc dùng các mã packet chuẩn (`0x00`–`0xEF` phần lớn). Bản mod này
-chiếm dụng dải mã cao `0xF0`–`0xF6` (dạng little-endian `0xfXff`) để thêm 7
-packet BNCS riêng, không đụng vào packet gốc nào.
+## Mục lục
 
-| Mã | Tên | Chiều | Định nghĩa tại |
-|---|---|---|---|
-| `0xf0ff` | `SERVER_GAME_HOST_INFO` | S → C | `common/anongame_protocol.h` |
-| `0xf1ff` | `CLIENT_CUSTOM_WAR3_VERSION` | C → S | `common/bnet_protocol.h` |
-| `0xf2ff` | `CLIENT_REQUEST_GAME_LIST` | C → S | `common/bnet_protocol.h` |
-| `0xf3ff` | `CLIENT_REQUEST_RANK_UPDATE` | C → S | `common/bnet_protocol.h` |
-| `0xf4ff` | `SERVER_GAME_STATE_UPDATE` | S → C | `common/anongame_protocol.h` |
-| `0xf5ff` | `CLIENT_CHANGE_PASSWORD` | C → S | `common/bnet_protocol.h` |
-| `0xf6ff` | `SERVER_CHANGE_PASSWORD_RESULT` | S → C | `common/anongame_protocol.h` |
-
-Toàn bộ handler nằm trong `bnetd/handle_bnet.cpp`, đăng ký vào bảng
-`bnet_htable_log[]` (chỉ xử lý khi connection đã đăng nhập).
+1. [Tổng quan](#1-tổng-quan)
+2. [Gói tin BNCS tùy chỉnh](#2-gói-tin-bncs-tùy-chỉnh)
+3. [Warcraft III](#3-warcraft-iii)
+4. [Diablo II](#4-diablo-ii)
+5. [Build trên Windows](#5-build-trên-windows)
+6. [Thay đổi theo file](#6-thay-đổi-theo-file)
+7. [Vấn đề đã biết](#7-vấn-đề-đã-biết)
 
 ---
 
-## 2. `SERVER_GAME_HOST_INFO` / `CLIENT_REQUEST_GAME_LIST` — Custom game listing
+## 1. Tổng quan
 
-Thay vì client phải dùng cơ chế channel/game-list gốc của Battle.net (vốn có
-giới hạn hiển thị và độ trễ), server gửi thẳng toàn bộ danh sách game đang mở
-qua 1 packet duy nhất, chứa đầy đủ:
+```mermaid
+flowchart LR
+    W3["Client Warcraft III<br/>(GProxy)"] --> BNETD["bnetd :6112"]
+    D2["Client Diablo II"] --> BNETD
+    D2 --> D2CS["d2cs :6113"]
+    D2CS --> BNETD
+    D2GS["D2GS<br/>(GS1, GS2, ...)"] --> D2CS
+    D2GS --> D2DBS["d2dbs :6114"]
+    D2GS --> D2FS["D2FileServer :6115<br/>(chạy trong d2dbs)"]
+```
 
-- `game_id`, `host_name`, `owner_host_name`, `game_name`, `game_password`
-- `map_name`, địa chỉ IP:Port của host và owner
-- `version`, số người chơi hiện tại/tối đa, trạng thái game
-- `elapsed_time` (thời gian đã chạy), `stat_string` (thông tin thêm)
-
-**Nơi triển khai:**
-- `bnetd/game.cpp`: `game_send_list_to_connection()`, `game_send_single_to_connection()`, `game_broadcast_list_to_all_connections()`
-- `bnetd/handle_bnet.cpp`: `_client_request_game_list()` — client chủ động yêu cầu danh sách qua `CLIENT_REQUEST_GAME_LIST`
-
-## 3. `SERVER_GAME_STATE_UPDATE` — Cập nhật realtime
-
-Khi trạng thái 1 game thay đổi (số người chơi, elapsed time, status), server
-**broadcast** 1 packet nhỏ (`t_game_state_update_data`: chỉ `game_id`,
-`current_players`, `game_status`, `elapsed_time`) tới **toàn bộ connection**
-đang kết nối, thay vì phải gửi lại toàn bộ danh sách game.
-
-**Nơi triển khai:** `bnetd/game.cpp` → `game_broadcast_state_update()`
-
-## 4. `CLIENT_CUSTOM_WAR3_VERSION` — Ép version check theo thời gian thực
-
-Cho phép client gửi lại `version` / `gameversion` / `checksum` **sau khi đã
-đăng nhập** (không chỉ lúc login), để server re-lookup `VersionCheck` và cập
-nhật `version_tag` — hữu ích khi client tự vá/đổi phiên bản War3 giữa
-session mà không cần reconnect lại BNET.
-
-**Nơi triển khai:** `bnetd/handle_bnet.cpp` → `_client_request_custom_war3_version()`
-
-## 5. `CLIENT_REQUEST_RANK_UPDATE` — Hệ thống rank/level riêng
-
-Toàn bộ hệ thống rank **không dùng bảng MySQL/`account_get_numattr` gốc**,
-mà lưu trực tiếp ra file JSON theo từng user tại `var\rankdata\<username>.json`.
-
-**Cách tính EXP:**
-- Chỉ tính khi thời gian game ≥ 600 giây (10 phút), game ngắn hơn bị bỏ qua.
-- `EXP = 100 + (số phút chơi × 10)`, tối đa 5000 EXP/trận.
-
-**Hệ thống level (100 cấp, 10 rank tier):**
-- Công thức chi phí: `cost(level) = 15 × level²` — càng lên cao càng đắt.
-- Tổng EXP cần để đạt Lv.100: **5,075,235**.
-
-| Tier | Level | Tên |
+| Tiến trình | Cổng mặc định | Vai trò |
 |---|---|---|
-| 1 | 1–10 | Peasant |
-| 2 | 11–20 | Footman |
-| 3 | 21–30 | Knight |
-| 4 | 31–40 | Paladin |
-| 5 | 41–50 | Champion |
-| 6 | 51–60 | Warlord |
-| 7 | 61–70 | Archmage |
-| 8 | 71–80 | General |
-| 9 | 81–90 | Overlord |
-| 10 | 91–100 | Legend |
-
-Packet nhận vào chứa: thời lượng game, số người chơi (giới hạn 1–24), và
-danh sách username. Với mỗi username, server đọc/tạo file rank JSON, cộng
-EXP, tính lại level/tier, rồi ghi lại file.
-
-**Nơi triển khai:** `bnetd/handle_bnet.cpp`
-- Struct `RankData`, hàm `rank_ensure_dir()`, `rank_read_file()`, `rank_write_file()`
-- Handler chính: `_client_rank_update()`
-
-## 6. `CLIENT_CHANGE_PASSWORD` / `SERVER_CHANGE_PASSWORD_RESULT` — Đổi mật khẩu qua packet
-
-Tương đương lệnh chat `/chpass <username> <newpass>`, nhưng qua packet BNCS
-thay vì gõ lệnh chat thủ công — dùng cho client (GProxy) có nút bấm đổi mật
-khẩu trực tiếp trong giao diện.
-
-**Định dạng packet:**
-- `CLIENT_CHANGE_PASSWORD` (C→S): `[username: chuỗi kết thúc bằng NUL][mật khẩu mới: chuỗi kết thúc bằng NUL]`
-- `SERVER_CHANGE_PASSWORD_RESULT` (S→C): `[1 byte result_code][message: chuỗi kết thúc bằng NUL]`
-  - `result_code = 0`: thành công
-  - `1`: không có quyền đổi mật khẩu cho tài khoản khác
-  - `2`: tài khoản không tồn tại
-  - `3`: mật khẩu rỗng
-  - `4`: mật khẩu quá dài (> `MAX_USERPASS_LEN` = 12 ký tự)
-  - `5`: lỗi ghi vào account (`account_set_pass` thất bại)
-
-**Quan trọng:** Mật khẩu mới gửi ở dạng **plaintext** qua kết nối BNCS —
-KHÔNG hash sẵn phía client. Server tự `bnet_hash()` mật khẩu (sau khi chuyển
-thường) trước khi lưu, **giống hệt** cách `_handle_chpass_command` (lệnh chat
-`/chpass` gốc) hoạt động — không phải lỗ hổng bảo mật, đây là hành vi đúng
-theo thiết kế gốc của PvPGN cho tính năng này. Không cần mật khẩu cũ: quyền
-hạn được xác thực qua chính connection đang đăng nhập, đúng y hệt logic lệnh
-`/chpass` — tự đổi cho mình luôn được phép (trừ khi tài khoản bị khoá đổi mật
-khẩu qua `account_get_auth_changepass`), đổi cho **người khác** cần quyền
-group `/admin-chpass`.
-
-**Nơi triển khai:** `bnetd/handle_bnet.cpp`
-- `_client_change_password()` — handler chính, dùng lại nguyên logic quyền
-  hạn và cách hash từ `_handle_chpass_command` (`bnetd/command.cpp`)
-- `_send_change_password_result()` — helper gửi phản hồi
+| `bnetd` | 6112 | Đăng nhập, chat, danh sách phòng, rank |
+| `d2cs` | 6113 | Nhân vật và phòng Diablo II |
+| `d2dbs` | 6114 | Lưu dữ liệu nhân vật Diablo II |
+| D2FileServer | cổng `d2dbs` + 1 | Lưu và nạp file mở rộng cho D2GS |
 
 ---
 
-## Tổng kết thay đổi theo file
+## 2. Gói tin BNCS tùy chỉnh
 
-| File | Thay đổi |
+Bảy gói mới dùng dải mã `0xF0FF` đến `0xF6FF` (byte đầu `FF`, byte sau `F0` đến
+`F6`, rồi 2 byte độ dài). Số nhiều byte theo thứ tự little-endian, chuỗi kết
+thúc bằng NUL.
+
+| Mã | Tên | Chiều | Nội dung sau header |
+|---|---|---|---|
+| `0xf0ff` | `SERVER_GAME_HOST_INFO` | S → C | Danh sách phòng War3 |
+| `0xf1ff` | `CLIENT_CUSTOM_WAR3_VERSION` | C → S | `version`, `gameversion`, `checksum` |
+| `0xf2ff` | `CLIENT_REQUEST_GAME_LIST` | C → S | Không có |
+| `0xf3ff` | `CLIENT_REQUEST_RANK_UPDATE` | C → S | Thời lượng trận và danh sách người chơi |
+| `0xf4ff` | `SERVER_GAME_STATE_UPDATE` | S → C | Trạng thái của một phòng |
+| `0xf5ff` | `CLIENT_CHANGE_PASSWORD` | C → S | Tên tài khoản và mật khẩu mới |
+| `0xf6ff` | `SERVER_CHANGE_PASSWORD_RESULT` | S → C | Mã kết quả và thông báo |
+
+- Gói C → S chỉ được xử lý khi kết nối **đã đăng nhập** (`bnet_htable_log[]`).
+- Handler nằm trong `bnetd/handle_bnet.cpp`.
+- Define nằm trong `common/bnet_protocol.h` (chiều C → S) và
+  `common/anongame_protocol.h` (chiều S → C).
+
+---
+
+## 3. Warcraft III
+
+### 3.1. Danh sách phòng theo thời gian thực
+
+Server tự đẩy thông tin phòng xuống client, không cần client hỏi liên tục.
+
+| Sự kiện | Gói gửi đi |
 |---|---|
-| `common/bnet_protocol.h` | Thêm struct + define cho `CLIENT_CUSTOM_WAR3_VERSION`, `CLIENT_REQUEST_GAME_LIST`, `CLIENT_REQUEST_RANK_UPDATE`, `CLIENT_CHANGE_PASSWORD` |
-| `common/anongame_protocol.h` | Thêm struct + define cho `SERVER_GAME_HOST_INFO`, `SERVER_GAME_STATE_UPDATE`, `SERVER_CHANGE_PASSWORD_RESULT` |
-| `bnetd/game.cpp` | `game_send_list_to_connection()`, `game_send_single_to_connection()`, `game_broadcast_state_update()`, `game_broadcast_list_to_all_connections()` |
-| `bnetd/handle_bnet.cpp` | Toàn bộ handler cho 7 packet trên, hệ thống rank JSON (`RankData` + I/O file) |
+| Tạo phòng, hủy phòng, bắt đầu trận | `0xf0ff` (toàn bộ danh sách) |
+| Người chơi vào, ra, đổi trạng thái | `0xf4ff` (chỉ phòng đó) |
+| Client gửi `0xf2ff` | `0xf0ff` cho riêng client đó |
 
-Client tương ứng (GProxy) implement các packet C→S ở `bnetprotocol.cpp` /
-`bnet.cpp`, xem thêm trong source GProxy.
+> [!NOTE]
+> Hai gói này chỉ chứa phòng War3 và chỉ được đẩy tới client War3. Client
+> Diablo II và kết nối `d2cs` không nhận.
+
+**Gói `0xf0ff`:** `uint32 total_games`, sau đó là từng phòng, mỗi phòng 542 byte.
+
+| Offset | Kích thước | Trường | Ghi chú |
+|---:|---:|---|---|
+| 0 | 4 | `game_id` | |
+| 4 | 32 | `host_name` | `?` nếu không có |
+| 36 | 32 | `owner_host_name` | Chỉ có khi host gửi stat string mở rộng |
+| 68 | 32 | `game_name` | |
+| 100 | 32 | `game_password` | |
+| 132 | 64 | `map_name` | |
+| 196 | 32 | `IP_Port_Host` | Dạng `IP:Port` |
+| 228 | 32 | `IP_Port_Owner` | Hiện luôn để trống |
+| 260 | 16 | `version` | |
+| 276 | 1 | `current_players` | |
+| 277 | 1 | `max_players` | Lấy từ stat string mở rộng, nếu không có thì `0` |
+| 278 | 1 | `game_status` | 0 started, 1 full, 2 open, 3 loaded, 4 done |
+| 279 | 4 | `elapsed_time` | Giây kể từ lúc bắt đầu trận |
+| 283 | 1 | `slots_total` | |
+| 284 | 2 | `stat_string_len` | |
+| 286 | 256 | `stat_string` | Chuỗi game info gốc, chưa giải mã |
+
+**Gói `0xf4ff`:** `game_id` (4), `current_players` (1), `game_status` (1),
+`elapsed_time` (4).
+
+**Stat string mở rộng:** để có `owner_host_name` và `max_players`, host nối
+thêm vào sau 20 byte SHA1 của stat string (trước khi mã hóa):
+
+```text
+[ownerHostName\0][maxPlayers: 1 byte]
+```
+
+**Không lọc theo phiên bản:** danh sách phòng chuẩn của Battle.net cũng đã bỏ
+bộ lọc `versionTag`, nên các phiên bản War3 khác nhau đều thấy phòng của nhau.
+
+### 3.2. Đổi phiên bản War3 khi đang đăng nhập
+
+Client gửi `0xf1ff` với ba số `uint32`: `version`, `gameversion`, `checksum`.
+Server cập nhật kết nối và tra lại `VersionCheck` để đổi `version_tag`, không
+cần kết nối lại. Nếu không khớp phiên bản nào và `allow_unknown_version` đang
+bật, thông tin kiểm tra phiên bản được xóa. Server không gửi phản hồi.
+
+### 3.3. Hệ thống rank và level
+
+Dữ liệu rank lưu thành file JSON riêng cho từng người, không dùng MySQL:
+
+```text
+var\rankdata\<username>.json
+```
+
+```json
+{"username":"ten","exp":1300,"games":3,"level":5,"rank":"Peasant","last_update":1767000000}
+```
+
+**Gói `0xf3ff`:** `uint32 gameDurationSecs`, `uint32 playerCount` (1 đến 24),
+sau đó là `playerCount` tên tài khoản.
+
+**Điều kiện cộng điểm**
+
+| Điều kiện | Nếu không đạt |
+|---|---|
+| Trận dài ít nhất 600 giây | Bỏ qua cả gói |
+| Tên là tài khoản có thật | Bỏ qua tên đó |
+| Lần cộng trước của người đó cách ít nhất bằng thời lượng trận (cho lệch 60 giây) | Bỏ qua tên đó |
+
+**Công thức EXP:** `100 + số phút × 10`, tối đa 5.000 mỗi trận.
+
+| Thời lượng | 10 phút | 30 phút | 1 giờ | 2 giờ | Từ 490 phút |
+|---|---:|---:|---:|---:|---:|
+| EXP | 200 | 400 | 700 | 1.300 | 5.000 |
+
+**100 level, 10 bậc:** lên level `L` tốn thêm `15 × L²` EXP, đạt level 100 cần
+tổng cộng **5.075.235** EXP.
+
+| Bậc | Level | Tên | Tổng EXP để vào bậc |
+|---:|:---:|---|---:|
+| 1 | 1 – 10 | Peasant | 0 |
+| 2 | 11 – 20 | Footman | 7.575 |
+| 3 | 21 – 30 | Knight | 49.650 |
+| 4 | 31 – 40 | Paladin | 156.225 |
+| 5 | 41 – 50 | Champion | 357.300 |
+| 6 | 51 – 60 | Warlord | 682.875 |
+| 7 | 61 – 70 | Archmage | 1.162.950 |
+| 8 | 71 – 80 | General | 1.827.525 |
+| 9 | 81 – 90 | Overlord | 2.706.600 |
+| 10 | 91 – 100 | Legend | 3.830.175 |
+
+Người chơi đang online nhận tin nhắn riêng:
+
+```text
+[Rank] +550 EXP | Total: 1300 | Level: 5 (Peasant) | Games: 3
+```
+
+### 3.4. Đổi mật khẩu qua gói tin
+
+Tương đương lệnh `/chpass <username> <newpass>`, dùng cho nút đổi mật khẩu trên
+giao diện client.
+
+```text
+0xf5ff  C → S   [username\0][mật khẩu mới\0]
+0xf6ff  S → C   [result_code: 1 byte][message\0]
+```
+
+| `result_code` | Ý nghĩa |
+|:---:|---|
+| 0 | Thành công |
+| 1 | Không có quyền đổi mật khẩu này |
+| 2 | Tài khoản không tồn tại (chỉ admin nhận được mã này) |
+| 3 | Mật khẩu rỗng |
+| 4 | Mật khẩu quá dài (đúng 13 ký tự) |
+| 5 | Không ghi được vào tài khoản |
+
+- Tự đổi cho mình được phép, trừ khi tài khoản bị khóa đổi mật khẩu. Đổi cho
+  người khác cần quyền `/admin-chpass`.
+- Không yêu cầu mật khẩu cũ.
+- Mật khẩu tối đa **12 ký tự**. Client phải tự chặn: từ 14 ký tự trở lên server
+  coi là gói hỏng và **ngắt kết nối**.
+
+> [!WARNING]
+> Mật khẩu mới đi qua mạng ở dạng **plaintext**, giống lệnh `/chpass`. Ai nghe
+> lén được kết nối sẽ đọc được. Server chuyển về chữ thường và băm trước khi
+> lưu.
+
+> [!IMPORTANT]
+> Gói này chỉ đổi `passhash1`, không đổi `salt`/`verifier` của SRP3. Client War3
+> đăng nhập bằng SRP3 chuẩn vẫn dùng mật khẩu cũ.
+
+---
+
+## 4. Diablo II
+
+### 4.1. Tách riêng khỏi Warcraft III
+
+Các gói đẩy danh sách phòng (`0xf0ff`, `0xf4ff`) chỉ dành cho War3. Phòng
+Diablo II đi theo luồng chuẩn của PvPGN, nên tạo phòng D2 không còn làm sập
+`bnetd`.
+
+### 4.2. Chọn game server GS1, GS2, ...
+
+*Chuyển từ PvPGN bản mới.* Người chơi ghi tên server ở **đầu** ô mô tả phòng
+(Game Description) khi tạo game:
+
+```text
+GS1
+gs2 baal run
+D2GS3
+```
+
+Số là vị trí trong `gameservlist` của `d2cs.conf`, tính từ 1:
+
+```text
+gameservlist = <IP-GS1>,<IP-GS2>,<IP-GS3>
+```
+
+- Không ghi gì, hoặc ghi số không tồn tại: chọn server ít tải nhất.
+- Server được chọn đang đầy hoặc mất kết nối: cũng chuyển sang server ít tải
+  nhất, và `d2cs` ghi log.
+
+> [!IMPORTANT]
+> `d2cs` nhận diện game server theo IP, nên mỗi GS phải có **IP khác nhau**.
+> Khai báo đủ các IP trong `gameservlist` của cả `d2cs.conf` và `d2dbs.conf`.
+
+### 4.3. D2FileServer
+
+Dịch vụ lưu file chạy kèm trong `d2dbs`, không cần cấu hình riêng.
+
+| Mục | Giá trị |
+|---|---|
+| Cổng | Cổng `d2dbs` + 1 (mặc định 6115) |
+| Cho phép kết nối | Chỉ IP có trong `gameservlist` của `d2dbs.conf` |
+| Thư mục | `d2fs\` nằm cùng cấp với `charsavedir` (mặc định `var\d2fs\`) |
+| Firewall | Tự mở cổng khi chạy, tự xóa luật khi tắt |
+| Kích thước gói tối đa | 8 MB |
+
+| Loại dữ liệu | Lưu | Nạp | Đường dẫn trong `d2fs\` |
+|---|:---:|:---:|---|
+| Nhân vật | `0x01` | `0x02` | `charsave\<acc>\<chr>.d2s` |
+| Rương (stash) | `0x03` | `0x04` | `charstash\<acc>\<chr>.stash` |
+| Cube | `0x05` | `0x06` | `charcube\<acc>\<chr>.cube` |
+| Dữ liệu phụ | `0x07` | `0x08` | `charsave_ex\<acc>\<chr>.ex` |
+
+**Giao thức TCP:** `size` là độ dài cả gói, tính luôn header.
+
+```text
+Header   [uint32 size][uint8 cmd][3 byte đệm]
+Yêu cầu  [uint8 acc_len][uint8 chr_len][acc][chr]
+         khi lưu thêm: [uint32 datalen][data]
+Trả lời  cmd = 0x80
+         [uint8 orig_cmd][uint8 result][2 byte đệm][uint32 datalen][data]
+result   0 = OK, 1 = không tìm thấy, 2 = lỗi
+```
+
+Tên tài khoản tối đa 31 ký tự, tên nhân vật tối đa 15 ký tự. Tên được chuyển về
+chữ thường, ký tự ngoài chữ, số, `-`, `_` bị đổi thành `_`.
+
+### 4.4. Thay đổi khác
+
+| Thay đổi | Trước | Sau |
+|---|---:|---:|
+| Bộ đệm mỗi kết nối D2GS của `d2dbs` (đọc và ghi) | 20 KB | 10 MB |
+| Gói tối đa giữa `d2dbs` và D2GS | 5 KB | 5 MB |
+| Gói tối đa chung (`MAX_PACKET_SIZE`) | 3.072 byte | 65.535 byte |
+
+**Đã vá theo PvPGN bản mới**
+
+- `d2cs`: không còn đọc tràn bộ nhớ khi client xin bảng ladder loại không hợp lệ.
+- `d2dbs`: từ chối tên tài khoản hoặc nhân vật chứa ký tự đường dẫn khi lưu và
+  nạp file.
+
+---
+
+## 5. Build trên Windows
+
+**Cần có:** Visual Studio 2026 (C++), CMake 4.2.1 trở lên. Thư viện MySQL,
+zlib, curl đã kèm trong `include\`.
+
+Chạy tại thư mục gốc của repo:
+
+```bat
+setup.bat
+cmake --build build --config Release
+```
+
+`setup.bat` tạo project Win32 trong `build\`, bật MySQL và giao diện Win32.
+
+> [!NOTE]
+> Hiện chỉ build được trên Windows. Mã tùy chỉnh trong `bnetd` gọi thẳng API
+> Windows.
+
+---
+
+## 6. Thay đổi theo file
+
+| File (trong `source/src/`) | Thay đổi |
+|---|---|
+| `common/bnet_protocol.h` | Struct và define cho gói C → S |
+| `common/anongame_protocol.h` | Struct và define cho gói S → C |
+| `common/packet.h`, `packet.cpp` | Khai báo gói mới |
+| `common/field_sizes.h` | Tăng `MAX_PACKET_SIZE` |
+| `bnetd/handle_bnet.cpp` | Handler gói mới, rank, đổi mật khẩu, bỏ lọc phiên bản |
+| `bnetd/game.cpp`, `game.h` | Đẩy danh sách phòng, thêm `hostName`, `owner_name`, `maxplayersmap` |
+| `bnetd/game_conv.cpp` | Đọc stat string mở rộng |
+| `d2cs/d2gs.cpp`, `d2gs.h`, `handle_d2cs.cpp` | Chọn game server theo mô tả phòng |
+| `d2cs/d2ladder.cpp` | Vá đọc tràn ladder |
+| `d2dbs/d2fs_server.cpp`, `.h` | D2FileServer (mới hoàn toàn) |
+| `d2dbs/dbserver.cpp`, `.h`, `setup.h` | Khởi động D2FileServer, bộ đệm lớn |
+| `d2dbs/dbspacket.cpp`, `.h` | Kiểm tra tên file, xử lý gói lớn |
+| `d2dbs/prefs.cpp`, `.h` | Thêm khóa `charstashdir` (chưa được dùng) |
+
+Phía client, GProxy xử lý các gói trên trong mã nguồn của GProxy
+(`bnetprotocol.cpp`, `bnet.cpp`), không nằm trong repo này.
+
+---
+
+## 7. Vấn đề đã biết
+
+| Vấn đề | Ảnh hưởng |
+|---|---|
+| Gói `0xf6ff` được gửi với mã gói sai và thừa 1 byte trước `result_code` | Client không nhận được kết quả đổi mật khẩu. Mật khẩu vẫn đổi đúng |
+| Gói `0xf0ff` chỉ chứa đủ 120 phòng | Nhiều hơn thì phòng cuối bị cắt. Client nên đọc theo số byte còn lại, không chỉ theo `total_games` |
+| Thư mục `var\` phải có sẵn | Thiếu thì không ghi được file rank |
+| D2FileServer mở cổng trên firewall cho mọi IP, việc lọc IP do chương trình làm | Cần chạy với quyền quản trị để mở được cổng |

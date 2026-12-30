@@ -65,6 +65,22 @@ namespace pvpgn
 		static void game_destroy(t_game* game);
 		static int game_report(t_game* game);
 
+		static bool game_is_war3(t_clienttag clienttag)
+		{
+			return clienttag == CLIENTTAG_WARCRAFT3_UINT || clienttag == CLIENTTAG_WAR3XP_UINT;
+		}
+
+		static bool game_conn_is_war3(t_connection const* c)
+		{
+			return c && conn_get_class(c) == conn_class_bnet && game_is_war3(conn_get_clienttag(c));
+		}
+
+		static void game_copy_field(char* dst, std::size_t size, char const* src)
+		{
+			std::strncpy(dst, src ? src : "", size - 1);
+			dst[size - 1] = '\0';
+		}
+
 
 		static void game_choose_host(t_game* game)
 		{
@@ -470,8 +486,11 @@ namespace pvpgn
 
 			eventlog(eventlog_level_info, __FUNCTION__, "game \"{}\" (pass \"{}\") type {}({}) startver {} created", name, pass, (unsigned short)type, game_type_get_str(game->type), startver);
 
-			game_broadcast_list_to_all_connections();
-			game->last_host_info_broadcast = now;
+			if (game_is_war3(game->clienttag))
+			{
+				game_broadcast_list_to_all_connections();
+				game->last_host_info_broadcast = now;
+			}
 
 			return game;
 		}
@@ -494,7 +513,8 @@ namespace pvpgn
 			elist_del(&game->glist_link);
 			glist_length--;
 
-			game_broadcast_list_to_all_connections();
+			if (game_is_war3(game->clienttag))
+				game_broadcast_list_to_all_connections();
 
 			if (game->realmname)
 			{
@@ -528,6 +548,10 @@ namespace pvpgn
 				xfree((void*)game->players); /* avoid warning */
 			if (game->mapname)
 				xfree((void*)game->mapname); /* avoid warning */
+			if (game->hostName)
+				xfree((void*)game->hostName);
+			if (game->owner_name)
+				xfree((void*)game->owner_name);
 			if (game->description)
 				xfree((void*)game->description); /* avoid warning */
 
@@ -1473,10 +1497,10 @@ namespace pvpgn
 			if (justStarted)
 				game->start_time = now;
 			game->status = status;
-			if (justStarted)
-				game_broadcast_list_to_all_connections();
-			else
+			if (!justStarted)
 				game_broadcast_state_update(game);
+			else if (game_is_war3(game->clienttag))
+				game_broadcast_list_to_all_connections();
 			eventlog(eventlog_level_info, __FUNCTION__,
 				"game \"{}\" status changed to {}",
 				game->name, status);
@@ -2535,9 +2559,7 @@ namespace pvpgn
 
 			if (!c) return -1;
 
-			int count = gamelist_get_length();
-
-			eventlog(eventlog_level_info, __FUNCTION__, "sending {} games to connection", count);
+			int count = 0;
 
 			if (!(rpacket = packet_create(packet_class_bnet)))
 				return -1;
@@ -2545,26 +2567,24 @@ namespace pvpgn
 			packet_set_size(rpacket, sizeof(t_server_game_list_packet_header));
 			packet_set_type(rpacket, SERVER_GAME_HOST_INFO);
 
-			bn_int_set(&rpacket->u.server_game_list_packet_header.total_games, count);
-
 			elist_for_each(pos, gamelist())
 			{
 				game = elist_entry(pos, t_game, glist_link);
-				if (game)
+				if (game && game_is_war3(game->clienttag))
 				{
 					t_game_info_data game_data = {};
 					std::memset(&game_data, 0, sizeof(game_data));
 
 					bn_int_set(&game_data.game_id, game_get_id(game));
 
-					strcpy(game_data.host_name, game_get_hostName(game));
-					strcpy(game_data.owner_host_name, game_get_owner_name(game));
-					strcpy(game_data.game_name, game_get_name(game));
-					strcpy(game_data.game_password, game_get_pass(game));
-					strcpy(game_data.map_name, game_get_mapname(game));
-					strcpy(game_data.IP_Port_Host, addr_num_to_addr_str(game_get_addr(game), game_get_port(game)));
+					game_copy_field(game_data.host_name, sizeof(game_data.host_name), game_get_hostName(game));
+					game_copy_field(game_data.owner_host_name, sizeof(game_data.owner_host_name), game_get_owner_name(game));
+					game_copy_field(game_data.game_name, sizeof(game_data.game_name), game_get_name(game));
+					game_copy_field(game_data.game_password, sizeof(game_data.game_password), game_get_pass(game));
+					game_copy_field(game_data.map_name, sizeof(game_data.map_name), game_get_mapname(game));
+					game_copy_field(game_data.IP_Port_Host, sizeof(game_data.IP_Port_Host), addr_num_to_addr_str(game_get_addr(game), game_get_port(game)));
 					game_data.IP_Port_Owner[0] = '\0';
-					strcpy(game_data.version, vernum_to_verstr(game_get_version(game)));
+					game_copy_field(game_data.version, sizeof(game_data.version), vernum_to_verstr(game_get_version(game)));
 					bn_byte_set(&game_data.current_players, game_get_ref(game));
 					bn_byte_set(&game_data.max_players, game_get_maxplayersmap(game));
 					bn_byte_set(&game_data.game_status, game_get_status(game));
@@ -2585,8 +2605,13 @@ namespace pvpgn
 
 					// Append game data to packet
 					packet_append_data(rpacket, &game_data, sizeof(t_game_info_data));
+					++count;
 				}
 			}
+
+			bn_int_set(&rpacket->u.server_game_list_packet_header.total_games, count);
+
+			eventlog(eventlog_level_info, __FUNCTION__, "sending {} games to connection", count);
 
 			// Send
 			conn_push_outqueue(c, rpacket);
@@ -2612,14 +2637,14 @@ namespace pvpgn
 			std::memset(&game_data, 0, sizeof(game_data));
 
 			bn_int_set(&game_data.game_id, game_get_id(game));
-			strcpy(game_data.host_name, game_get_hostName(game));
-			strcpy(game_data.owner_host_name, game_get_owner_name(game));
-			strcpy(game_data.game_name, game_get_name(game));
-			strcpy(game_data.game_password, game_get_pass(game));
-			strcpy(game_data.map_name, game_get_mapname(game));
-			strcpy(game_data.IP_Port_Host, addr_num_to_addr_str(game_get_addr(game), game_get_port(game)));
+			game_copy_field(game_data.host_name, sizeof(game_data.host_name), game_get_hostName(game));
+			game_copy_field(game_data.owner_host_name, sizeof(game_data.owner_host_name), game_get_owner_name(game));
+			game_copy_field(game_data.game_name, sizeof(game_data.game_name), game_get_name(game));
+			game_copy_field(game_data.game_password, sizeof(game_data.game_password), game_get_pass(game));
+			game_copy_field(game_data.map_name, sizeof(game_data.map_name), game_get_mapname(game));
+			game_copy_field(game_data.IP_Port_Host, sizeof(game_data.IP_Port_Host), addr_num_to_addr_str(game_get_addr(game), game_get_port(game)));
 			game_data.IP_Port_Owner[0] = '\0';
-			strcpy(game_data.version, vernum_to_verstr(game_get_version(game)));
+			game_copy_field(game_data.version, sizeof(game_data.version), vernum_to_verstr(game_get_version(game)));
 			bn_byte_set(&game_data.current_players, game_get_ref(game));
 			bn_byte_set(&game_data.max_players, game_get_maxplayersmap(game));
 			bn_byte_set(&game_data.game_status, game_get_status(game));
@@ -2649,6 +2674,7 @@ namespace pvpgn
 		extern int game_broadcast_state_update(t_game* game)
 		{
 			if (!game) return -1;
+			if (!game_is_war3(game->clienttag)) return 0;
 
 			t_elem const* pos_conn;
 			t_connection* c;
@@ -2674,7 +2700,7 @@ namespace pvpgn
 			LIST_TRAVERSE_CONST(connlist(), pos_conn)
 			{
 				c = (t_connection*)elem_get_data(pos_conn);
-				if (c)
+				if (game_conn_is_war3(c))
 				{
 					conn_push_outqueue(c, rpacket);
 				}
@@ -2693,7 +2719,7 @@ namespace pvpgn
 			t_connection* c;
 			t_elem const* pos_conn;
 
-			int count = gamelist_get_length();
+			int count = 0;
 
 			if (!(rpacket = packet_create(packet_class_bnet)))
 				return -1;
@@ -2701,26 +2727,24 @@ namespace pvpgn
 			packet_set_size(rpacket, sizeof(t_server_game_list_packet_header));
 			packet_set_type(rpacket, SERVER_GAME_HOST_INFO);
 
-			bn_int_set(&rpacket->u.server_game_list_packet_header.total_games, count);
-
 			elist_for_each(pos, gamelist())
 			{
 				game = elist_entry(pos, t_game, glist_link);
-				if (game)
+				if (game && game_is_war3(game->clienttag))
 				{
 					t_game_info_data game_data = {};
 					std::memset(&game_data, 0, sizeof(game_data));
 
 					bn_int_set(&game_data.game_id, game_get_id(game));
 
-					strcpy(game_data.host_name, game_get_hostName(game));
-					strcpy(game_data.owner_host_name, game_get_owner_name(game));
-					strcpy(game_data.game_name, game_get_name(game));
-					strcpy(game_data.game_password, game_get_pass(game));
-					strcpy(game_data.map_name, game_get_mapname(game));
-					strcpy(game_data.IP_Port_Host, addr_num_to_addr_str(game_get_addr(game), game_get_port(game)));
+					game_copy_field(game_data.host_name, sizeof(game_data.host_name), game_get_hostName(game));
+					game_copy_field(game_data.owner_host_name, sizeof(game_data.owner_host_name), game_get_owner_name(game));
+					game_copy_field(game_data.game_name, sizeof(game_data.game_name), game_get_name(game));
+					game_copy_field(game_data.game_password, sizeof(game_data.game_password), game_get_pass(game));
+					game_copy_field(game_data.map_name, sizeof(game_data.map_name), game_get_mapname(game));
+					game_copy_field(game_data.IP_Port_Host, sizeof(game_data.IP_Port_Host), addr_num_to_addr_str(game_get_addr(game), game_get_port(game)));
 					game_data.IP_Port_Owner[0] = '\0';
-					strcpy(game_data.version, vernum_to_verstr(game_get_version(game)));
+					game_copy_field(game_data.version, sizeof(game_data.version), vernum_to_verstr(game_get_version(game)));
 					bn_byte_set(&game_data.current_players, game_get_ref(game));
 					bn_byte_set(&game_data.max_players, game_get_maxplayersmap(game));
 					bn_byte_set(&game_data.game_status, game_get_status(game));
@@ -2740,13 +2764,16 @@ namespace pvpgn
 					}
 
 					packet_append_data(rpacket, &game_data, sizeof(t_game_info_data));
+					++count;
 				}
 			}
+
+			bn_int_set(&rpacket->u.server_game_list_packet_header.total_games, count);
 
 			LIST_TRAVERSE_CONST(connlist(), pos_conn)
 			{
 				c = (t_connection*)elem_get_data(pos_conn);
-				if (c)
+				if (game_conn_is_war3(c))
 				{
 					conn_push_outqueue(c, rpacket);
 				}
