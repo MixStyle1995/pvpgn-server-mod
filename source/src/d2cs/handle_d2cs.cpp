@@ -548,6 +548,10 @@ static int on_client_gameinforeq(t_connection * c, t_packet * packet)
 				eventlog(eventlog_level_error,__FUNCTION__,"got NULL charname in game {} char list",gamename);
 				continue;
 			}
+			if (n >= sizeof(rpacket->u.d2cs_client_gameinforeply.chclass) / sizeof(bn_byte))
+			{
+				continue;
+			}
 			packet_append_string(rpacket,info->charname);
 			bn_byte_set(&rpacket->u.d2cs_client_gameinforeply.chclass[n],info->chclass);
 			/* GUI is limited to a max level of 255 */
@@ -561,7 +565,7 @@ static int on_client_gameinforeq(t_connection * c, t_packet * packet)
 		END_LIST_TRAVERSE_DATA_CONST()
 
 		bn_byte_set(&rpacket->u.d2cs_client_gameinforeply.currchar,n);
-		if (n!=game_get_currchar(game)) {
+		if (n!=game_get_currchar(game) && n != sizeof(rpacket->u.d2cs_client_gameinforeply.chclass) / sizeof(bn_byte)) {
 			eventlog(eventlog_level_error,__FUNCTION__,"game {} character list corrupted",gamename);
 		}
 		conn_push_outqueue(c,rpacket);
