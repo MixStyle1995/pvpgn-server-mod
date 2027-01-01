@@ -120,6 +120,7 @@ newbiefile_paladin		=	files\newbie.save
 newbiefile_barbarian		=	files\newbie.save
 newbiefile_druid		=	files\newbie.save
 newbiefile_assasin		=	files\newbie.save
+newbiefile_warlock		=	files\newbie.save
 #										#
 #################################################################################
 

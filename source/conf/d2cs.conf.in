@@ -120,6 +120,7 @@ newbiefile_paladin		=	"${LOCALSTATEDIR}/files/newbie.save"
 newbiefile_barbarian		=	"${LOCALSTATEDIR}/files/newbie.save"
 newbiefile_druid		=	"${LOCALSTATEDIR}/files/newbie.save"
 newbiefile_assasin		=	"${LOCALSTATEDIR}/files/newbie.save"
+newbiefile_warlock		=	"${LOCALSTATEDIR}/files/newbie.save"
 
 #										#
 #################################################################################

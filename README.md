@@ -290,6 +290,26 @@ chữ thường, ký tự ngoài chữ, số, `-`, `_` bị đổi thành `_`.
 - `d2dbs`: từ chối tên tài khoản hoặc nhân vật chứa ký tự đường dẫn khi lưu và
   nạp file.
 
+### 4.5. Class Warlock
+
+Warlock là class thứ 8 của D2VN, 7 class cũ giữ nguyên. Client và D2GS cũng phải
+dùng bản có Warlock.
+
+| Mục | Giá trị |
+|---|---|
+| Số class của Warlock | `7` (Amazon là `0`) |
+| Số class lớn nhất `d2cs` nhận (`D2CHAR_MAX_CLASS`) | `7`, trước đây `6` |
+| Mã class trong thông tin nhân vật (`D2CHAR_INFO_CLASS_WARLOCK`) | `0x08` |
+| Khóa mới trong `d2cs.conf` | `newbiefile_warlock` |
+
+```ini
+newbiefile_warlock		=	files\newbie.save
+```
+
+- Không có khóa này thì `d2cs` dùng file mẫu của `newbiefile_sorceress`.
+- Warlock Expansion có trong bảng xếp hạng chung (thường và Hardcore), chưa có
+  bảng riêng theo class.
+
 ---
 
 ## 5. Build trên Windows
@@ -316,19 +336,26 @@ cmake --build build --config Release
 
 | File (trong `source/src/`) | Thay đổi |
 |---|---|
-| `common/bnet_protocol.h` | Struct và define cho gói C → S |
+| `common/bnet_protocol.h` | Struct và define cho gói C → S, mã class Warlock |
+| `common/d2cs_d2dbs_ladder.h` | Số class Warlock cho bảng xếp hạng |
 | `common/anongame_protocol.h` | Struct và define cho gói S → C |
 | `common/packet.h`, `packet.cpp` | Khai báo gói mới |
 | `common/field_sizes.h` | Tăng `MAX_PACKET_SIZE` |
 | `bnetd/handle_bnet.cpp` | Handler gói mới, rank, đổi mật khẩu, bỏ lọc phiên bản |
 | `bnetd/game.cpp`, `game.h` | Đẩy danh sách phòng, thêm `hostName`, `owner_name`, `maxplayersmap` |
 | `bnetd/game_conv.cpp` | Đọc stat string mở rộng |
+| `bnetd/character.cpp`, `character.h` | Class Warlock |
+| `d2cs/d2charfile.cpp`, `.h`, `prefs.cpp`, `.h` | Tạo nhân vật Warlock, khóa `newbiefile_warlock` |
 | `d2cs/d2gs.cpp`, `d2gs.h`, `handle_d2cs.cpp` | Chọn game server theo mô tả phòng |
-| `d2cs/d2ladder.cpp` | Vá đọc tràn ladder |
+| `d2cs/d2ladder.cpp` | Vá đọc tràn ladder, cờ class cho Warlock |
+| `d2dbs/d2ladder.cpp` | Đưa Warlock vào bảng xếp hạng chung |
 | `d2dbs/d2fs_server.cpp`, `.h` | D2FileServer (mới hoàn toàn) |
 | `d2dbs/dbserver.cpp`, `.h`, `setup.h` | Khởi động D2FileServer, bộ đệm lớn |
 | `d2dbs/dbspacket.cpp`, `.h` | Kiểm tra tên file, xử lý gói lớn |
 | `d2dbs/prefs.cpp`, `.h` | Thêm khóa `charstashdir` (chưa được dùng) |
+
+Ngoài `source/src/`, hai file `source/conf/d2cs.conf.in` và `d2cs.conf.win32`
+có thêm dòng `newbiefile_warlock`.
 
 Phía client, GProxy xử lý các gói trên trong mã nguồn của GProxy
 (`bnetprotocol.cpp`, `bnet.cpp`), không nằm trong repo này.
@@ -341,5 +368,6 @@ Phía client, GProxy xử lý các gói trên trong mã nguồn của GProxy
 |---|---|
 | Gói `0xf6ff` được gửi với mã gói sai và thừa 1 byte trước `result_code` | Client không nhận được kết quả đổi mật khẩu. Mật khẩu vẫn đổi đúng |
 | Gói `0xf0ff` chỉ chứa đủ 120 phòng | Nhiều hơn thì phòng cuối bị cắt. Client nên đọc theo số byte còn lại, không chỉ theo `total_games` |
+| Warlock chưa có bảng xếp hạng riêng theo class | Warlock chỉ nằm trong bảng chung |
 | Thư mục `var\` phải có sẵn | Thiếu thì không ghi được file rank |
 | D2FileServer mở cổng trên firewall cho mọi IP, việc lọc IP do chương trình làm | Cần chạy với quyền quản trị để mở được cổng |
