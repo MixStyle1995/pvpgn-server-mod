@@ -61,6 +61,8 @@ namespace pvpgn
 				return character_class_druid;
 			case D2CHAR_INFO_CLASS_ASSASSIN:
 				return character_class_assassin;
+			case D2CHAR_INFO_CLASS_WARLOCK:
+				return character_class_warlock;
 			default:
 				return character_class_none;
 			}
@@ -112,6 +114,8 @@ namespace pvpgn
 				return "Druid";
 			case character_class_assassin:
 				return "Assassin";
+			case character_class_warlock:
+				return "Warlock";
 			default:
 				return "Unknown";
 			}
@@ -241,6 +245,9 @@ namespace pvpgn
 					break;
 				case character_class_assassin:
 					data_in_hex = "84 80 FF FF FF FF FF FF FF FF FF FF FF 07 FF FF FF FF FF FF FF FF FF FF FF 01 A1 80 80 80 FF FF FF";
+					break;
+				case character_class_warlock:
+					data_in_hex = "84 80 FF FF FF FF FF FF FF FF FF FF FF 08 FF FF FF FF FF FF FF FF FF FF FF 01 A1 80 80 80 FF FF FF";
 					break;
 				default: break; // again we will never get here... but how can compiler know that?!?
 				}

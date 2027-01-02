@@ -45,6 +45,7 @@ namespace pvpgn
 		extern char const * prefs_get_charsave_newbie_barbarian(void);
 		extern char const * prefs_get_charsave_newbie_druid(void);
 		extern char const * prefs_get_charsave_newbie_assasin(void);
+		extern char const * prefs_get_charsave_newbie_warlock(void);
 		extern char const * prefs_get_motd(void);
 		extern char const * prefs_get_realmname(void);
 		extern char const * prefs_get_d2gs_list(void);

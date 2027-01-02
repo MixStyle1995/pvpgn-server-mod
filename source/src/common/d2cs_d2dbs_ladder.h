@@ -57,5 +57,6 @@ namespace pvpgn
 #define D2LADDER_EXP_STD_OVERALL	0x1B
 const unsigned D2CHAR_CLASS_MAX = 0x04;
 const unsigned D2CHAR_EXP_CLASS_MAX = 0x06;
+const unsigned D2CHAR_WARLOCK_CLASS = 0x07;
 
 #endif

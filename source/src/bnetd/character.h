@@ -35,7 +35,8 @@ namespace pvpgn
 			character_class_paladin,
 			character_class_barbarian,
 			character_class_druid,
-			character_class_assassin
+			character_class_assassin,
+			character_class_warlock
 		} t_character_class;
 
 		typedef enum

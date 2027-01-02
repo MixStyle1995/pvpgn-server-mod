@@ -1544,6 +1544,7 @@ namespace pvpgn
 #define D2CHAR_INFO_CLASS_BARBARIAN   0x05
 #define D2CHAR_INFO_CLASS_DRUID       0x06
 #define D2CHAR_INFO_CLASS_ASSASSIN    0x07
+#define D2CHAR_INFO_CLASS_WARLOCK     0x08
 	/******************************************************/
 
 

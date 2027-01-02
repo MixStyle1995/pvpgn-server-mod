@@ -52,6 +52,7 @@ static struct
 		char const      * newbiefile_barbarian;
 		char const      * newbiefile_druid;
 		char const      * newbiefile_assasin;
+		char const      * newbiefile_warlock;
         char const      * motd;
         char const      * realmname;
         char const      * d2gs_password;
@@ -144,6 +145,8 @@ static int conf_set_newbiefile_druid(const char* valstr);
 static int conf_setdef_newbiefile_druid(void);
 static int conf_set_newbiefile_assasin(const char* valstr);
 static int conf_setdef_newbiefile_assasin(void);
+static int conf_set_newbiefile_warlock(const char* valstr);
+static int conf_setdef_newbiefile_warlock(void);
 
 static int conf_set_transfile(const char* valstr);
 static int conf_setdef_transfile(void);
@@ -279,6 +282,7 @@ static t_conf_entry prefs_conf_table[]={
 	{ "newbiefile_barbarian", conf_set_newbiefile_barbarian, NULL, conf_setdef_newbiefile_barbarian },
 	{ "newbiefile_druid", conf_set_newbiefile_druid, NULL, conf_setdef_newbiefile_druid },
 	{ "newbiefile_assasin", conf_set_newbiefile_assasin, NULL, conf_setdef_newbiefile_assasin },
+	{ "newbiefile_warlock", conf_set_newbiefile_warlock, NULL, conf_setdef_newbiefile_warlock },
     { "transfile",		conf_set_transfile,	         NULL,    conf_setdef_transfile},
     { "pidfile",		conf_set_pidfile,	         NULL,    conf_setdef_pidfile},
     { "motd",                   conf_set_motd,                   NULL,    conf_setdef_motd},
@@ -530,6 +534,19 @@ static int conf_set_newbiefile_assasin(const char* valstr)
 static int conf_setdef_newbiefile_assasin(void)
 {
 	return conf_set_str(&prefs_conf.newbiefile_assasin, NULL, D2CS_CHARSAVE_NEWBIE);
+}
+
+extern char const * prefs_get_charsave_newbie_warlock(void)
+{
+	return prefs_conf.newbiefile_warlock ? prefs_conf.newbiefile_warlock : prefs_conf.newbiefile_sorceress;
+}
+static int conf_set_newbiefile_warlock(const char* valstr)
+{
+	return conf_set_str(&prefs_conf.newbiefile_warlock, valstr, NULL);
+}
+static int conf_setdef_newbiefile_warlock(void)
+{
+	return conf_set_str(&prefs_conf.newbiefile_warlock, NULL, NULL);
 }
 
 

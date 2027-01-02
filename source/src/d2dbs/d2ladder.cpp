@@ -84,7 +84,7 @@ namespace pvpgn
 			expansion = charstatus_get_expansion(status);
 			ladder_overall_type = 0;
 			if (!expansion && chclass > D2CHAR_CLASS_MAX) return -1;
-			if (expansion && chclass > D2CHAR_EXP_CLASS_MAX) return -1;
+			if (expansion && chclass > D2CHAR_WARLOCK_CLASS) return -1;
 			if (hardcore && expansion) {
 				ladder_overall_type = D2LADDER_EXP_HC_OVERALL;
 			}
@@ -105,9 +105,11 @@ namespace pvpgn
 				d2ladder_change_count++;
 			}
 
-			d2ladder = d2ladderlist_find_type(ladder_class_type);
-			if (d2ladder_insert(d2ladder, pcharladderinfo) == 1) {
-				d2ladder_change_count++;
+			if (chclass != D2CHAR_WARLOCK_CLASS) {
+				d2ladder = d2ladderlist_find_type(ladder_class_type);
+				if (d2ladder_insert(d2ladder, pcharladderinfo) == 1) {
+					d2ladder_change_count++;
+				}
 			}
 			return 0;
 		}
@@ -560,7 +562,7 @@ namespace pvpgn
 			unsigned int i, type;
 			char laddermode[4][20] = { "Hardcore", "Standard", "Expansion HC", "Expansion" };
 			char charclass[11][12] = { "OverAll", "Amazon", "Sorceress", "Necromancer", "Paladin", \
-				"Barbarian", "Druid", "Assassin", "", "", "" };
+				"Barbarian", "Druid", "Assassin", "Warlock", "", "" };
 
 			std::fprintf(ladderstrm, "<?xml version=\"1.0\"?>\n<D2_ladders>\n");
 			for (type = 0; type < d2ladder_maxtype; type++) {
@@ -717,7 +719,7 @@ namespace pvpgn
 			int overalltype, classtype;
 			char laddermode[4][20] = { "Hardcore", "Standard", "Expansion HC", "Expansion" };
 			char charclass[11][12] = { "OverAll", "Amazon", "Sorceress", "Necromancer", "Paladin", \
-				"Barbarian", "Druid", "Assassin", "", "", "" };
+				"Barbarian", "Druid", "Assassin", "Warlock", "", "" };
 
 			for (type = 0; type < d2ladder_maxtype; type++) {
 				d2ladder = d2ladderlist_find_type(type);

@@ -47,7 +47,8 @@ namespace pvpgn
 			character_class_paladin,
 			character_class_barbarian,
 			character_class_druid,
-			character_class_assassin
+			character_class_assassin,
+			character_class_warlock
 		} t_character_class;
 
 		static int d2charsave_init(void * buffer, char const * charname, unsigned char chclass, unsigned short status);
@@ -216,6 +217,9 @@ namespace pvpgn
 						break;
 				case character_class_assassin:
 						newbiefile = prefs_get_charsave_newbie_assasin();
+						break;
+				case character_class_warlock:
+						newbiefile = prefs_get_charsave_newbie_warlock();
 						break;
 			}
 

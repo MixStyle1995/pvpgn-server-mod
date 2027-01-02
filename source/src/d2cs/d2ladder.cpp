@@ -181,7 +181,7 @@ namespace pvpgn
 			}
 			if (charstatus_get_expansion(status)) {
 				ladderstatus |= LADDERSTATUS_FLAG_EXPANSION;
-				ladderstatus |= std::min<unsigned>(chclass, D2CHAR_EXP_CLASS_MAX);
+				ladderstatus |= std::min<unsigned>(chclass, D2CHAR_WARLOCK_CLASS);
 			}
 			else {
 				ladderstatus |= std::min<unsigned>(chclass, D2CHAR_CLASS_MAX);
